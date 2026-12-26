@@ -366,7 +366,7 @@ if(english){
  const $=byId,t=(zh,en)=>english?en:zh,LAST=48,lang=english?'en':'zh',box=$('book'),still=matchMedia('(prefers-reduced-motion: reduce)'),slim=matchMedia('(max-width:760px)');
  const file=n=>`booklet/${lang}-${String(n).padStart(2,'0')}.webp`,spreadOf=p=>p>>1;
  const face=(p,lazy)=>{if(p<1||p>LAST)return '';const alone=p===1||p===LAST;return `<img alt="${t('第 '+p+' 页','Page '+p)}" class="${alone?'alone':p%2?'odd':'even'}" src="${file(spreadOf(p))}"${lazy?' loading="lazy"':''} draggable="false">`};
- let at=0,busy=false,page=1;                               // at: which spread lies open, 0 is the closed cover
+ let at=0,busy=false,page=1,goal=0;                               // at: which spread lies open, 0 is the closed cover
  const pagesAt=s=>[2*s,2*s+1],label=()=>{const [a,b]=slim.matches?[page,0]:pagesAt(at);return [a,b].filter(n=>n>0&&n<=LAST).join(' – ')};
  const ready=s=>{if(s<0||s>LAST/2)return Promise.resolve();const im=new Image;im.src=file(s);return im.decode().catch(()=>{})};
  function tell(){
@@ -389,12 +389,15 @@ if(english){
    await new Promise(done=>{leaf.addEventListener('transitionend',done,{once:true});setTimeout(done,1100)});
    at=to;busy=false;lay();
  }
- function go(p,smooth=true){page=Math.max(1,Math.min(LAST,p));box.scrollTo({left:(page-1)*box.clientWidth,behavior:smooth&&!still.matches?'smooth':'instant'})}
+ // While the strip glides to a chosen page, taps count from that page and not from the ones sliding past.
+ let rest=0;const arrive=()=>{goal=0};
+ function go(p,smooth=true){page=Math.max(1,Math.min(LAST,p));goal=smooth?page:0;clearTimeout(rest);rest=setTimeout(arrive,2500);tell();box.scrollTo({left:(page-1)*box.clientWidth,behavior:smooth&&!still.matches?'smooth':'instant'})}
  const step=d=>slim.matches?go(page+d):turn(at+d);
  $('back').onclick=()=>step(-1);$('on').onclick=()=>step(1);
- $('chapter').onchange=e=>slim.matches?go(+e.target.value):turn(spreadOf(+e.target.value));
+ $('chapter').onchange=e=>slim.matches?go(+e.target.value,Math.abs(e.target.value-page)<3):turn(spreadOf(+e.target.value));
  box.onclick=e=>{if(!slim.matches){const r=box.getBoundingClientRect();step(e.clientX>r.left+r.width/2||at===0?1:-1)}};
- box.addEventListener('scroll',()=>{if(!slim.matches)return;const p=Math.round(box.scrollLeft/box.clientWidth)+1;if(p!==page){page=p;tell()}},{passive:true});
+ box.addEventListener('scroll',()=>{if(!slim.matches)return;const p=Math.round(box.scrollLeft/box.clientWidth)+1;if(goal){if(Math.abs(box.scrollLeft-(goal-1)*box.clientWidth)<2)arrive();return}if(p!==page){page=p;tell()}},{passive:true});
+ for(const k of ['pointerdown','touchstart','wheel'])box.addEventListener(k,arrive,{passive:true});   // a finger on the strip takes over
  document.addEventListener('keydown',e=>{if(e.target.closest?.('select,input')||e.ctrlKey||e.metaKey||e.altKey)return;const d={ArrowRight:1,PageDown:1,ArrowLeft:-1,PageUp:-1}[e.key];if(d){e.preventDefault();step(d)}});
  slim.addEventListener('change',()=>{if(slim.matches)page=Math.max(1,2*at);else at=spreadOf(page);lay()});
  const want=+new URLSearchParams(location.search).get('page');if(want>0&&want<=LAST){at=spreadOf(want);page=want}
